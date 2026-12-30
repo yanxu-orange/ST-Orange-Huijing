@@ -26,6 +26,8 @@ export function gridSeed(values){
  const ai=seed('ai'),user=seed('user');
  const diff=Object.fromEntries(Object.entries(user).filter(([k,v])=>JSON.stringify(ai[k])!==JSON.stringify(v)));
  if(Object.keys(diff).length)ai.user=diff;
+ if(values.bodyPanel?.bodyPaper)ai.bodyPaper=values.bodyPanel.bodyPaper;
+ if(values.bodyPanel?.paper!==undefined)ai.paper=values.bodyPanel.paper;
  return ai;
 }
 

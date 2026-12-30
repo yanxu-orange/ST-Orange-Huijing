@@ -158,8 +158,6 @@ function playableComponent(skin,config){
  }
  const title=config.audioTitle||'';
  Object.assign(source,{audioMode:mode,audioPlaylist:config.audioPlaylist,audioUrl:config.audioUrl,
-  ...(mode==='playlist'&&config.audioOrder?{audioOrder:config.audioOrder}:{}),
-  ...(mode!=='decor'&&config.audioLrc?{audioLrc:config.audioLrc}:{}),
   audioTitle:mode==='play'?title:title||skin.name,audioArtist:config.audioArtist,componentPlayer:!!base});
  if(!base&&mode!=='decor')layers.unshift(source);
  return {width:skin.width,widthMode:'fixed',fields:[],assets:skin.assets,pages:[{id:'home',name:'',shape:'free',height:skin.height,layers}]};

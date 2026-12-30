@@ -37,6 +37,7 @@ export function createSampleDraft(initial = {}, fontOption) {
       return snapshot;
     },
     preview(id,value) { transient = {id,value}; },
+    discardPreview() { transient=null; },
     cancelPreview(id) { if (transient?.id === id) transient = null; },
     commit(id,value) { this.commitChanges({[id]:value}); },
     commitChanges(changes) {

@@ -28,12 +28,24 @@ export function completePracticeInputIcons(current,example){
  return {sendIcons};
 }
 
-export function practiceLayoutReady(grid,phone){
- const target=practicePortrait(phone);
- if(grid?.head!==target.head||grid.size!==target.size||grid.percent||grid.shape!==0)return false;
- if(grid?.pose!==4||grid.artAlign!==0||!grid.artFlow||!grid.show.slice(7,11).every(Boolean)||!grid.pg[1].every(Boolean))return false;
+// Use the same criteria in the open layout editor and after Apply.
+function layoutHint(grid,phone){
+ const {size,head}=practicePortrait(phone);
+ if(!grid?.show||!grid.pg)return '在「头像」中选「二分之一插画」。';
+ if(!grid.show.slice(7,11).every(Boolean)||!grid.pg[1].every(Boolean))return '在「高级设置」显示头像和最新楼层的翻页按钮与页码。';
+ if(grid.pose!==4)return '在「头像」中选「二分之一插画」。';
+ if(!grid.artFlow)return '在「排格子」选「信息居中」，再到「头像」重选「二分之一插画」。';
+ if(grid.artAlign!==0)return '在「头像」中选「靠左」。';
+ if(grid.shape!==0)return '在「头像」中将头像形状改为圆形。';
+ if(grid.percent||grid.size!==size)return `在「头像」中将头像大小调到 ${size}px。`;
+ if(grid.head!==head)return `在「基础」中将头像区高度调到 ${head}px。`;
  const {a,c}=grid.g[1],left=a.indexOf(7),right=a.indexOf(9),num=a.indexOf(8);
- return left>=0&&left%c===0&&right===left+c-1&&num===left+Math.floor(c/2);
+ if(!(left>=0&&left%c===0&&right===left+c-1&&num===left+Math.floor(c/2)))
+   return '在「排格子」中把翻页键放在同一行两端，页码居中。';
+ return '';
+}
+export function practiceLayoutReady(grid,phone){
+ return !layoutHint(grid,phone);
 }
 
 function addArt(current,sample){
@@ -74,7 +86,8 @@ export function springPaper(current,ref){
  out.bodyPanel={...ref.bodyPanel,...panel,radius:0,borderColor:panel.color??ref.bodyPanel.color,
    artwork:{...ref.bodyPanel.artwork,...panel.artwork,veil:ref.bodyPanel.artwork.veil}};
  const grid=current.messageGrid;
- out.messageGrid={...ref.messageGrid,art:grid.art,g:grid.g,show:grid.show,pg:grid.pg,off:grid.off,
+ out.messageGrid={...ref.messageGrid,art:grid.art,
+   ...grid.userArt&&{userArt:grid.userArt},...grid.splitArt&&{splitArt:true},g:grid.g,show:grid.show,pg:grid.pg,off:grid.off,
    bodyFS:out.bodyText.size,cardColor:out.cardAppearance.base.color,bodyColor:out.bodyPanel.color};
  return out;
 }
@@ -144,17 +157,12 @@ export function bookCourse(h,resume,unit){
  });
  const messageLayout=()=>{
    if(phone&&h.visible('.directory [data-up]'))return [h.visible('.directory [data-up]'),'点「返回」，回到编辑目录。'];
-   const grid=read('messageGrid');
-   if(grid&&(!grid.show.slice(7,11).every(Boolean)||!grid.pg[1].every(Boolean)))
-     return [h.visible('[data-message-launch]'),'打开「消息布局」的「高级设置」，显示头像和最新楼层的上一页、页码、下一页，再应用到草稿。'];
-   if(grid?.pose===4&&!grid.artFlow)return [h.visible('[data-message-launch]'),'在「排格子」选「信息居中」，回「头像」重新选「二分之一插画」→「靠左」，再应用到草稿。'];
-   const {head,size}=practicePortrait(phone);
-   return [h.visible('[data-message-launch]'),`打开「消息布局」，在「头像」选「二分之一插画」→「靠左」，用圆形头像，大小设为 ${size}px。回「基础」把头像区高度调到 ${head}px。「排格子」中翻页键分居两端、页码居中，应用到草稿。`];
+   return [h.visible('[data-message-launch]'),'打开「消息卡片布局」，按提示调整头像和翻页。'];
  };
  chapter='shared';
  if(!unit)step('start','先看成品','《少女之书 · 春日藏书》。先做一套完整主题，再为插画加上透光纸、金线和刊名。',{
    image:new URL(phone?'./materials/tutorial/reading-mobile-result.png':'./materials/tutorial/reading-desktop-result.png',import.meta.url).href,
-   imageAlt:'少女之书成品：细线顶栏图标、插画与书签、带枝叶的正文底纹，以及输入区',
+   imageAlt:'少女之书成品：细线顶栏图标、插画与书签、带枝叶的正文图案装饰，以及输入区',
    actionLabel:'开始跟做'
  });
  const palette=[
@@ -207,14 +215,14 @@ export function bookCourse(h,resume,unit){
  step('subtitleReview','预设副标题',()=>selectedSubtitle()?'在「文字内容」里修改预设页的英文副标题，也可以保留原文。':'在「装饰文字」中选英文副标题。',{
    locate:subId,enter:()=>h.openSetting(subId),canProceed:selectedSubtitle,
    target:()=>selectedSubtitle()?find('[data-head-word-value="text"]'):subtitle()});
- step('review','查看头图','图文模板自带花间小猫插画。点「更换主图」可单独替换用户设置页的图片。',{
+ step('review','查看头图','图文模板自带花间小猫插画。点「更换图片」可单独替换用户设置页的图片。',{
    locate:'page:settings:mainImage',enter:h.settings,target:()=>h.visible('[data-choose-head-image]')});
  chapter='layout';
- step('layout','搭配聊天页面',()=>messageLayout()[1],{mix:true,
+ step('layout','搭配聊天页面',()=>messageLayout()[1],{mix:true,gridHint:grid=>layoutHint(grid,phone),
     enter:()=>{h.closePages();h.directory()},target:()=>messageLayout()[0],
     ready:()=>practiceLayoutReady(read('messageGrid'),phone)});
  chapter='avatar';
- step('pen','添加羽毛笔',()=>assets.active?'选「姓名羽笔和细线」，同时套用本课宋体和等比缩放。':phone?(h.visible('[data-insert=image]')?'点「图片」，为名字右侧添加羽笔。':'点底部「添加」。'):'在「图片与形状」里点「从素材库选」。羽笔会放在名字右边。',
+ step('pen','添加羽毛笔',()=>assets.active?'选「姓名羽笔和细线」，同时套用本课宋体和等比缩放。':phone?(h.visible('[data-insert=image]')?'点「图片」，为名字右侧添加羽笔。':'点底部「添加」。'):'在「图片与形状」里点「选择图片」。羽笔会放在名字右边。',
    {...material('quill-line-long','姓名羽笔和细线','avatarArt','[data-send-art-fields] [data-art-add]',pen),
     async insertPractice(asset,active){
       const {avatarDecor,avatarDecorAssets}=structuredClone(ref);
@@ -233,7 +241,7 @@ export function bookCourse(h,resume,unit){
       await patch(active,{avatarDecor,avatarDecorAssets,messageGrid:{...read('messageGrid'),...practiceLettering(phone)}});
       return active() && {afterClose:()=>h.quill(quill.id)};
     }});
- step('bookmark','添加书签图片',()=>assets.active?'选「文案书签」。':phone?(h.visible('[data-insert=image]')?'点「图片」，添加书签底图。':'书签由图片和文字组成。点底部「添加」。'):'书签由图片和文字组成。点「从素材库选」添加底图。',{
+ step('bookmark','添加书签图片',()=>assets.active?'选「文案书签」。':phone?(h.visible('[data-insert=image]')?'点「图片」，添加书签底图。':'书签由图片和文字组成。点底部「添加」。'):'书签由图片和文字组成。点「选择图片」添加底图。',{
    ...material('bookmark','文案书签','avatarArt','[data-send-art-fields] [data-art-add]',bookmark),
    async insertPractice(asset,active){
      const avatarDecorAssets=structuredClone(read('avatarDecorAssets'));
@@ -261,7 +269,7 @@ export function bookCourse(h,resume,unit){
    enter:()=>{h.select('avatarText');h.reveal()},leave:h.closeLayers,target:()=>featherSelected()?null:featherRow()||h.visible(phone?'[data-mobile-panel=layers]':'[data-workbench-layers]'),
    canProceed:featherSelected});
  chapter='flower';
- step('flower','思考入口',()=>assets.active?'选「思考小花」。':read('reasoningStyle')?.title?.background?.mode==='image'?'点「选择图片」。':'把「背景类型」改为「自选图片」。',{
+ step('flower','思维链入口',()=>assets.active?'选「思考小花」。':read('reasoningStyle')?.title?.background?.mode==='image'?'点「选择图片」。':'把「背景类型」改为「自选图片」。',{
    ...material('reasoning-flower','思考小花','reasoning','[data-reasoning-image]',()=>read('reasoningStyle')?.title?.background?.asset),
    prepareReasoning(before){
      const {mode,...position}=ref.reasoningStyle.title.overlay;
@@ -271,7 +279,7 @@ export function bookCourse(h,resume,unit){
  const moved=()=>read('reasoningStyle')?.title?.overlay?.mode==='avatar';
  step('flowerPosition','摆放小花',()=>moved()?'小花已移到头像旁。':'在「入口位置」选「头像区」。',{
    enter:()=>{h.select('reasoning');h.reveal()},target:()=>find('[data-reasoning-value="overlay.mode"]'),canProceed:moved});
- step('flowerReview','查看思考入口','小花已移到头像旁。在「入口位置」可调整摆放方式。',{
+ step('flowerReview','查看思维链入口','小花已移到头像旁。在「入口位置」可调整摆放方式。',{
    enter:()=>{h.select('reasoning');h.reveal()},target:()=>find('[data-reasoning-value="overlay.mode"]')});
  chapter='body';
  step('card','消息卡片','点「底色」为整张消息卡片换色。示例 #fffdf7',{
@@ -284,7 +292,7 @@ export function bookCourse(h,resume,unit){
    step('body-'+field,label,numeric('[data-body-text-value='+field+']',label,description+'，示例值为 '+ref.bodyText[field]+'。'),{
      ...at('body','[data-body-text-value='+field+']'),canProceed:()=>read('bodyText')?.[field]!=null});
  }
- step('leaves','添加右下角枝叶',()=>assets.active?'选「正文角叶」。':read('bodyPanel')?.enabled?'在「正文底纹」的右下角点「选择图片」。':'开启「显示背景卡片」。',{
+ step('leaves','添加右下角枝叶',()=>assets.active?'选「正文角叶」。':read('bodyPanel')?.enabled?'在「正文图案装饰」的右下角点「选择图片」。':'开启「显示背景卡片」。',{
    ...material('body-leaves','正文角叶','body','[data-body-art-pick="corner"]',()=>read('bodyPanel')?.artwork?.slots?.corner),
    target:()=>find(assets.active?'[data-material-id="book-body-leaves"]':read('bodyPanel')?.enabled?'[data-body-art-pick="corner"]':'[data-body-panel-value="enabled"]')});
  step('paper','正文底色','点「底色」单独调整正文背景。示例 #fffdf7',{
@@ -302,7 +310,7 @@ export function bookCourse(h,resume,unit){
    target:()=>find(customButton()?'[data-action-color]':'[data-action-group=appearance] [name=colorSource]'),
    canProceed:()=>customButton()&&!!read('messageButtons')?.roles?.common?.appearance?.color});
  chapter='input';
- step('inline','输入区排版','在「输入区排版」里选「输入框与按钮同排」。',{
+ step('inline','输入区排版','在「输入区排版」里选「单行并排」。',{
    ...at('sendFrame','[data-send-frame-value="layout"]'),ready:()=>read('sendFrame')?.layout==='inline'});
  const solid=()=>read('sendFrame')?.borderColorMode==='solid';
  step('frameColor','输入区边框',()=>solid()?'点「色号」选择边框颜色。示例 #d9cbb2':'把「边框颜色」改为自定义颜色。',{
@@ -318,7 +326,7 @@ export function bookCourse(h,resume,unit){
    const done=()=>!assets.active&&!!read('sendIcons')?.buttons?.[object];
    const guide=()=>{
      if(assets.active)return [find('[data-material-id="'+example.id+'"]'),'选「'+example.name+'」。'];
-     if(h.mode.value!=='replace')return [h.mode,'在「显示方式」里选更换图标或图片。'];
+     if(h.mode.value!=='replace')return [h.mode,'在「外观样式」里选更换图标或图片。'];
      return [h.choose,'点「'+h.choose.textContent+'」更换'+title+'图标。'];
    };
    step('icon-'+object,title+'图标',()=>done()?title+'图标已更换。'+(object==='mes_stop'?'生成回复时才会显示停止按钮。':''):guide()[1],{
@@ -341,7 +349,7 @@ export function bookCourse(h,resume,unit){
  });
  result('coverResult','查看封面','绘境已将两行刊名放进「头像区」的文字图层。书签和刊名可以分开修改。',h.reveal);
  chapter='finish';
- step('experience','试用聊天页面',()=>h.editing()?'点顶部「体验」，试用聊天页面。':'查看长短消息，点头像旁的小花展开思考内容。',{
+ step('experience','试用聊天页面',()=>h.editing()?'点顶部「体验」，试用聊天页面。':'查看长短消息，点头像旁的小花展开思维链内容。',{
    enter:h.chat,target:()=>!h.editing()?null:h.visible(phone?'[data-phone-mode]':'[data-mode="experience"]'),
    canProceed:()=>!h.editing(),action:()=>{if(h.editing())throw Error('点「体验」后再查看效果。');h.edit()}});
  step('save','保存作品','可先修改作品名。练习作品会单独保存在当前浏览器的作品库里。',{

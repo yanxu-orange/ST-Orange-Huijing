@@ -269,10 +269,7 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
    }
   };
   let tabSerial=0;
-  function put(l,at,asFlow,depth=0,parentHeight=bound(q.height,48,2400,240)){
-   // Flow containers size to content. Resolve relative shape heights against
-   // the original design box, including any nested groups.
-   const designHeight=parentHeight*bound(l.h,0,10000,12)/100;
+  function put(l,at,asFlow,depth=0){
    if(depth>24||l.hidden&&!edit)return;
    const isFlow=asFlow;
 
@@ -296,7 +293,6 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
    if(l.spaceAfter)wrap.style.marginBlockEnd=bound(l.spaceAfter,0,48,0)+'px';
    if(['text','field','textbox','chat'].includes(l.kind))font(wrap,l);
    if(isFlow&&l.layoutHeight&&['shape','hot'].includes(l.kind))wrap.style.height=bound(l.layoutHeight,14,560,50)+'px';
-   else if(isFlow&&l.kind==='shape')wrap.style.height=bound(Math.round(designHeight),14,560,50)+'px';
    if(isFlow&&at===flow&&l.kind==='hot'&&l.flowButtonWidth){
     wrap.style.width='100%';wrap.style.maxWidth=bound(l.flowButtonWidth,24,900,120)+'px';wrap.style.marginInline='auto';
    }
@@ -569,7 +565,6 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
     apply(wrap,'--stroke',bound(l.stroke,1,24,2)+'px');const line=el('div',null,'ss-line');graphicLook(line,l);wrap.append(line);
    }else if(l.kind==='group'){
     const layout=['row','column','wrap','tabs'].includes(l.layout)?l.layout:'free';
-    const groupHeight=isFlow&&l.groupHeight?bound(l.groupHeight,1,1100,120):designHeight;
     const group=el('div',null,'ss-group '+(layout==='free'?'ss-free-group':'ss-stack ss-'+(layout==='tabs'?'column ss-inset-tabs':layout)));
     if(l.growFromPosition&&layout!=='free'&&layout!=='tabs'&&!isFlow){
      wrap.style.height='auto';growingItems.push(wrap);
@@ -633,11 +628,11 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
        });
       }
       if(showStrip)strip.append(button);
-      put(child,panel,true,depth+1,groupHeight);group.append(panel);rendered.push({child,button,panel});
+      put(child,panel,true,depth+1);group.append(panel);rendered.push({child,button,panel});
      });
      if(edit&&!panes.length)group.append(el('p','把要切换的内容拖入这个组合。','ss-tab-caption'));
      if(!edit)switchGroups.set(l.id,{choose:setCurrent,active:()=>current});
-    }else for(const child of children.get(l.id)||[])put(child,group,layout!=='free',depth+1,groupHeight);
+    }else for(const child of children.get(l.id)||[])put(child,group,layout!=='free',depth+1);
     wrap.append(group);
    }else if(l.kind==='image'){
     const img=el('img');img.alt=String(l.alt||'');
