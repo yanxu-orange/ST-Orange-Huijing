@@ -2,7 +2,7 @@
 globalThis.huijingComponentMusic=(()=>{
 const componentPartBounds=(n,min,max)=>Math.max(min,Math.min(max,n));
 const canBindMusic=l=>['text','textbox','shape','image'].includes(l.kind);
-const isMusicAction=action=>['music-prev','music-toggle','music-next','music-order','music-lyrics'].includes(action);
+const isMusicAction=action=>['music-prev','music-toggle','music-next','music-order','music-lyrics','music-list'].includes(action);
 const layerTypes={text:'固定文字',textbox:'文本框',shape:'图形',line:'线条',image:'图像',audio:'音乐播放器'};
 const paperChoice=(v,items,f)=>items.some(i=>i[0]===v)?v:f;
 const paperNum=(v,a,b,f)=>v!=null&&Number.isFinite(Number(v))?Math.max(a,Math.min(b,Number(v))):f;
@@ -26,7 +26,7 @@ function cleanTitleStyle(v){
  return {
   ...(v.titleLayout?{titleLayout:paperChoice(v.titleLayout,titleLayouts,'inline')}:{}),
   ...(v.titleFont?{titleFont:paperChoice(v.titleFont,textFaces,'sans')}:{}),
-  ...(v.titleSize!=null?{titleSize:paperNum(v.titleSize,9,52,14)}:{}),
+  ...(v.titleSize!=null?{titleSize:Number.isFinite(v.titleSize)&&v.titleSize>0?v.titleSize:14}:{}),
   ...(v.titleColor?{titleColor:paperTone(v.titleColor,'#352f2d')}:{}),
   ...(v.titleGap!=null?{titleGap:paperNum(v.titleGap,0,60,4)}:{})
  };
@@ -42,7 +42,7 @@ const graphicColors=['shapeGradientEnd','shapeBorderColor','shapeShadowColor'];
 const graphicChoices={shapeFill:graphicFillChoices.map(([v])=>v),shapeBorderStyle:graphicEdgeChoices.map(([v])=>v),shapeShadow:graphicShadowChoices.map(([v])=>v)};
 const componentSkinFormat='huijing-component-skin';
 const componentSkinLimit=12_000_000;
-const componentSkinNumbers={...graphicNumbers,stroke:[1,24,2],x:[-100,100,0],y:[-100,100,0],w:[1,200,30],h:[1,200,20],size:[9,52,15],rotation:[-180,180,0],audioGap:[0,32,8],audioRadius:[0,64,0],lineHeight:[1,3,1.6],paragraphGap:[0,60,0],firstIndent:[0,6,0],boxPadding:[0,48,0],boxHeight:[20,2400,120],boxRadius:[0,48,8],boxBorderWidth:[0,20,1]};
+const componentSkinNumbers={...graphicNumbers,stroke:[1,24,2],x:[-100,100,0],y:[-100,100,0],w:[1,200,30],h:[1,200,20],rotation:[-180,180,0],audioGap:[0,32,8],audioRadius:[0,64,0],lineHeight:[1,3,1.6],paragraphGap:[0,60,0],firstIndent:[0,6,0],boxPadding:[0,48,0],boxHeight:[20,2400,120],boxRadius:[0,48,8],boxBorderWidth:[0,20,1]};
 const componentSkinChoices={...graphicChoices,form:['round','rect','square','triangle','ellipse','stamp'],mask:['','rounded','circle'],fit:['contain','cover'],align:['left','center','right'],font:['','serif','sans','mono','web'],boxBorderStyle:['none','solid','dashed','dotted','double'],weight:['bold','normal'],boxHeightMode:['fixed','auto'],boxScrollbar:['thin','hidden'],boxVertical:['top','middle','bottom']};
 const componentSkinColors=['color',...graphicColors,'audioAccent','audioPaper','audioCue','boxBg','boxBorderColor','underlineColor'];
 function safeSkinImage(src){
@@ -67,6 +67,7 @@ function readComponentSkin(raw,skinNames){
  const layers=raw.layers.map((source,index)=>{
   if(!source||!['shape','line','image','text','textbox','audio'].includes(source.kind))throw Error('皮肤里有无法识别的素材。');
   const n={id:'skin-layer-'+index,kind:source.kind,name:str(source.name,60)||layerTypes[source.kind]};
+  n.size=Number.isFinite(source.size)&&source.size>0?source.size:15;
   for(const [key,[min,max,fallback]] of Object.entries(componentSkinNumbers))
    if(key in source||['x','y','w','h','size'].includes(key)){
     n[key]=typeof source[key]==='number'&&Number.isFinite(source[key])?Math.max(min,Math.min(max,source[key])):fallback;
@@ -81,7 +82,11 @@ function readComponentSkin(raw,skinNames){
    if(source.skinTextSlot===true){n.skinTextSlot=true;n.name='动态文字 '+(++slots);n.text='待绑定内容'}
    else n.text=str(source.text,12000);
    if(source.musicText===true)n.musicText=true;
-   if(n.font==='web'&&safeImageLink(source.fontUrl))n.fontUrl=safeImageLink(source.fontUrl);
+   if(n.font==='web'&&safeImageLink(source.fontUrl)){
+    n.fontUrl=safeImageLink(source.fontUrl);
+    if(typeof source.fontDisplayName==='string')n.fontDisplayName=source.fontDisplayName.slice(0,80);
+    if(typeof source.fontCssFamily==='string')n.fontCssFamily=source.fontCssFamily;
+   }
    if(['solid','double','dotted','dashed','wavy'].includes(source.underlineStyle))n.underlineStyle=source.underlineStyle;
    if(source.scriptSource===n.text&&Array.isArray(source.scriptRuns)){
     n.scriptSource=n.text;n.scriptRuns=cleanScriptRuns(source.scriptRuns,n.text.length);

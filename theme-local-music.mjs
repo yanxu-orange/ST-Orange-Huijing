@@ -1,3 +1,4 @@
+import {musicPlaylistID} from './theme-playlist.mjs';
 // Local-only preferences. URLs are never exported or fetched until Play.
 export function normalizeLocalMusicTracks(value){
  if(value===null||value===undefined)return null;
@@ -12,10 +13,12 @@ export function normalizeLocalMusicTracks(value){
   return {title:title||'曲目 '+(i+1),url:u.href,...(lyrics?{lyrics}:{})};
  });
 }
+export const playlistHint='支持网易云、QQ 音乐、酷狗、酷我、Audius 的公开歌单链接，以及 JSON、M3U、M3U8 歌单文件的 HTTPS 直链。也可输入 audius:关键词。换源时会用歌名和歌手在其他平台查找。';
 export function normalizePersonalPlaylist(value){
  if(value===null||value===undefined)return null;
- if(typeof value!=='string'||!globalThis.huijingPlaylistID?.(value))throw Error('请填写公开歌单链接（支持网易云 / QQ / 酷狗 / 酷我）。');
- return globalThis.huijingPlaylistID(value);
+ const key=musicPlaylistID(value);
+ if(!key)throw Error('请填写歌单链接、编号、HTTPS 歌单文件直链或 audius:关键词。');
+ return key;
 }
 // Keep independent saved sources. Older stores contained only one source and can infer its mode.
 export function localMusicSource(mode,tracks,playlist){
@@ -59,7 +62,16 @@ export function lyricAt(entries,time){
 }
 export function createLocalMusicQueue(tracks,order='sequence',rng=Math.random){
  const count=tracks.length;let history=[],bag=[];
- function select(last,direction=1){
+ function select(last,direction=1,options){
+  if(options?.trackId!==undefined){
+   const id=options.trackId;
+   if(!Number.isSafeInteger(id)||id<1||id>count)throw Error('所选曲目暂不可用');
+   if(order==='shuffle'&&last!=null&&last!==id){
+    history.push(last);if(history.length>1000)history.shift();
+    bag=bag.filter(item=>item!==id);
+   }
+   return selectLocalMusic(tracks,id===1?count:id-1,1);
+  }
   if(order!=='shuffle'||count<=1||last==null)return selectLocalMusic(tracks,last,direction);
   if(direction<0&&history.length){const prev=history.pop();return selectLocalMusic(tracks,prev===1?count:prev-1,1);}
   if(direction<0)return selectLocalMusic(tracks,last,-1);

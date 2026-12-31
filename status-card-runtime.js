@@ -71,6 +71,7 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
  const el=(tag,text,cls)=>{const n=d.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n};
  const apply=(n,k,v)=>n.style.setProperty(k,v);
  const clean=(value,def)=>/^#[a-f0-9]{6}$/i.test(value||'')?value:def;
+ const positive=(value,fallback)=>Number.isFinite(value)&&value>0?value:fallback;
  const bound=(value,min,max,def)=>Number.isFinite(Number(value))?Math.max(min,Math.min(max,Number(value))):def;
  function graphicTone(value,def,opacity){
   const rgb=clean(value,def);
@@ -143,22 +144,50 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
  };
  const fonts={sans:'system-ui,sans-serif',serif:'Georgia,"Noto Serif SC","Noto Serif CJK SC","Songti SC",SimSun,serif',mono:'ui-monospace,monospace'};
  function font(wrap,l){
-  const standard=fonts[l.font]||fonts.sans;
+  const standard=l.font==='web'?fonts.serif:fonts[l.font]||fonts.sans;
   if(l.font)apply(wrap,'--font',standard);
   if(l.weight==='normal'||l.weight==='bold')apply(wrap,'--weight',l.weight);
   if(l.italic)apply(wrap,'--style','italic');
   const url=l.font==='web'?webURL(l.fontUrl):'';
   if(!url||!d.defaultView?.FontFace||!d.fonts)return;
+  const sheet=l.fontCssFamily!=null,family=String(l.fontCssFamily||'').trim();
+  if(sheet&&!family){wrap.dataset.fontStatus='fallback';return}
   const cache=d.__studioFonts||(d.__studioFonts=new Map());
-  const weight=l.weight==='bold'?'700':'400', cacheKey=url+' '+weight;
+  const weight=l.weight==='bold'?'700':'400',cacheKey=JSON.stringify([url,sheet?family:'',sheet?'':weight]);
   if(!cache.has(cacheKey)){
-   const name='StatusWebFont'+cache.size,face=new d.defaultView.FontFace(name,'url('+JSON.stringify(url)+')',{weight});
-   cache.set(cacheKey,face.load().then(f=>{d.fonts.add(f);return name},()=>null));
+   const name='StatusWebFont'+(d.__studioFontSerial??0);
+   d.__studioFontSerial=(d.__studioFontSerial??0)+1;
+   const load=async()=>{
+    if(sheet){
+     const loader=typeof loadFontStylesheet==='function'?loadFontStylesheet:globalThis.huijingFontStylesheet.loadFontStylesheet;
+     const css=await loader(d,url,family,name);
+     const style=el('style',css);d.head.append(style);
+    }else{
+     const face=new d.defaultView.FontFace(name,'url('+JSON.stringify(url)+')',{weight});
+     d.fonts.add(await face.load());
+     // FontFace objects created from links are absent from document.styleSheets.
+     (d.__studioFontSources??=new Map()).set(name,{url,weight});
+    }
+    return name;
+   };
+   // The loader and renderer both evict failed requests. Retrying the same
+   // link after a network error must not reuse a permanent fallback.
+   cache.set(cacheKey,load().catch(()=>{cache.delete(cacheKey);return null}));
   }
   wrap.dataset.fontStatus='loading';
-  cache.get(cacheKey).then(name=>{
+  cache.get(cacheKey).then(async name=>{
+   if(!name||!node.contains(wrap))return null;
+   if(sheet){
+    // Request only the Unicode ranges used by this layer. Different layers may
+    // share one stylesheet but need different subsets of the same font.
+    const text=wrap.textContent.trim();
+    if(text&&!(await d.fonts.load(weight+' 16px "'+name+'"',text)).length)return null;
+   }
+   return name;
+  }).catch(()=>null).then(name=>{
+   if(!node.contains(wrap))return;
    if(name)apply(wrap,'--font','"'+name+'", '+standard);
-   wrap.dataset.fontStatus=name?'loaded':'fallback';
+   wrap.dataset.fontStatus=name?'loaded':'fallback';wrap.__ssLayoutText?.();
   });
  }
  node.__ssFoldObserver?.disconnect();
@@ -198,7 +227,7 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
   const options=[{id:'',name:q.baseName||'默认造型',layers:q.layers},...(q.looks||[])];
   const look=options.find(x=>x.id===looks.get(q.id))||options[0], layers=look.layers;
   const pageMusicId='@page-music';
-  const pageMusic=q.music&&layers.some(l=>!l.hidden&&(l.musicTarget===pageMusicId&&['music-prev','music-toggle','music-next','music-order','music-lyrics'].includes(l.navAction)||l.musicNameTarget===pageMusicId&&l.musicText===true))
+  const pageMusic=q.music&&layers.some(l=>!l.hidden&&(l.musicTarget===pageMusicId&&['music-prev','music-toggle','music-next','music-order','music-lyrics','music-list'].includes(l.navAction)||l.musicNameTarget===pageMusicId&&l.musicText===true))
    ?{...q.music,id:pageMusicId,kind:'audio',audioMode:'playlist',audioSkin:'snow',audioUseArtwork:true}:null;
   const musicSource=id=>id===pageMusicId?pageMusic:layers.find(l=>l.id===id&&l.kind==='audio'&&!l.hidden);
   node.__ssFoldObserver?.disconnect();
@@ -309,7 +338,7 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
    apply(wrap,'color',clean(l.color,'#473a30'));
    if(l.componentRadius!=null)apply(wrap,'--component-radius',bound(l.componentRadius,0,32,8)+'px');
    if(l.componentBorder)apply(wrap,'--component-border',clean(l.componentBorder,'#ebebeb'));
-   apply(wrap,'--size',bound(l.size,9,52,15)+'px');
+   apply(wrap,'--size',positive(l.size,15)+'px');
    const f=p.fields.find(f=>l.field===f.id);
    const val=f&&Object.hasOwn(data,f.id)?String(data[f.id]):'';
    const action=l.navAction??(l.kind==='hot'?'open':'');
@@ -403,7 +432,7 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
      const title=el('span',label,'ss-textbox-label'),stacked=l.titleLayout==='block';
      const distance=bound(l.titleGap,0,60,stacked?4:0);
      if(['serif','sans','mono'].includes(l.titleFont))title.style.fontFamily=fonts[l.titleFont];
-     if(l.titleSize)title.style.fontSize=bound(l.titleSize,9,52,14)+'px';
+     if(l.titleSize)title.style.fontSize=positive(l.titleSize,14)+'px';
      if(l.titleColor)title.style.color=clean(l.titleColor,'inherit');
      if(stacked){
       Object.assign(title.style,{display:'block',marginBottom:distance+'px',whiteSpace:'normal',textIndent:'0'});
@@ -673,15 +702,15 @@ function renderCard(node,p,data,initial,edit,onPick,looks=new Map(),route=[],pla
     const label=wrap.querySelector('.ss-text,.ss-textbox');
     if(label)musicNames.push({id:musicNameTarget.id,label,fallback:label.textContent});
    }
-   if(musicTarget&&['music-prev','music-toggle','music-next','music-order','music-lyrics'].includes(action)&&['text','textbox','image','shape'].includes(l.kind)){
-    if(edit){const tip=el('span',({'music-prev':'上一首','music-toggle':'播放／暂停','music-next':'下一首','music-order':'播放模式','music-lyrics':'歌词'})[action],'editor-action-badge');wrap.append(tip)}
+   if(musicTarget&&['music-prev','music-toggle','music-next','music-order','music-lyrics','music-list'].includes(action)&&['text','textbox','image','shape'].includes(l.kind)){
+    if(edit){const tip=el('span',({'music-prev':'上一首','music-toggle':'播放／暂停','music-next':'下一首','music-order':'播放模式','music-lyrics':'歌词','music-list':'打开歌单'})[action],'editor-action-badge');wrap.append(tip)}
     else{
      wrap.classList.add('ss-clickable');
      const button=cssButton('',()=>void musicPlayers.get(musicTarget.id)?.handle(action));
      button.className='ss-asset-action';
      if((l.kind==='shape'&&l.form==='ellipse')||(l.kind==='image'&&l.mask==='circle'))button.style.clipPath='ellipse(50% 50%)';
      else if(l.kind==='shape'&&l.form==='triangle')button.style.clipPath=triangleClip;
-     button.setAttribute('aria-label',({'music-prev':'上一首','music-toggle':'播放','music-next':'下一首','music-order':'播放模式','music-lyrics':'歌词'})[action]);
+     button.setAttribute('aria-label',({'music-prev':'上一首','music-toggle':'播放','music-next':'下一首','music-order':'播放模式','music-lyrics':'歌词','music-list':'打开歌单'})[action]);
      musicButtons.push({id:musicTarget.id,action,button});
      wrap.append(button);
     }

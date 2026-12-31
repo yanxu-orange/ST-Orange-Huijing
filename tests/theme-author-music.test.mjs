@@ -28,3 +28,19 @@ test('authored behavior remains restricted to known actions and valid playback m
   assert.deepEqual(layers.filter(x=>x.musicTarget).map(x=>x.navAction),mode==='decor'?[]:mode==='play'?['music-toggle','music-lyrics']:actions);
  }
 });
+
+test('custom skins preserve stylesheet metadata and free sizes across export, with old URLs and invalid sizes supported',()=>{
+ const fontUrl='https://example.org/demo.css', fontDisplayName='示例',fontCssFamily='Demo';
+ const layers=[8.2,60,0,-1,Infinity,NaN].map((size,i)=>({
+  ...skin.layers[0],size,font:'web',...(i?{fontUrl,fontDisplayName,fontCssFamily}:{fontUrl:'https://example.org/a.woff2'})
+ }));
+ const css=musicCss({audioSkin:'custom',componentSkin:{...skin,layers},audioMode:'decor'});
+ const result=readMusic(css.match(/--huijing-theme-music:("[^"]+")/)[1]).componentSkin.layers;
+ assert.deepEqual(result.map(l=>l.size),[8.2,60,15,15,15,15]);
+ assert.equal(result[0].fontUrl,layers[0].fontUrl);
+ assert.equal(result[0].fontCssFamily,undefined);
+ assert.equal(result[1].fontUrl,fontUrl);
+ assert.equal(result[1].fontDisplayName,fontDisplayName);
+ assert.equal(result[1].fontCssFamily,fontCssFamily);
+ assert.equal(typeof globalThis.huijingFontStylesheet.loadFontStylesheet,'function');
+});
